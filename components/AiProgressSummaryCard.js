@@ -145,8 +145,7 @@ export default function AiProgressSummaryCard({
     />
   );
 
-const normalizedRole = String(currentUser?.role || '').trim().toLowerCase();
-  const canGenerate = ['owner', 'admin', 'manager', 'developer', 'employee'].includes(normalizedRole);
+  const canGenerate = currentUser?.role === 'admin' || currentUser?.role === 'developer';
   const isOverall = !projectId || projectId === 'all';
 
   const loadCachedSummary = useCallback(async (targetId) => {
