@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppShell from './AppShell';
 import PageHeader from './PageHeader';
-import DashboardHomeSummary from './DashboardHomeSummary';
 import { BarChartIcon } from './AppShellIcons';
 import {
   BlockersAndReconciliationPanel,
@@ -140,21 +139,18 @@ export default function ManagerDashboard({
 
         <div key={activeTab}>
           {activeTab === 'overview' && (
-<>
-              <DashboardHomeSummary projects={projects} currentUser={currentUser} />
-              <MonitoringOverviewSpotlight
-                totals={overview?.teamTotals}
-                projectEffort={overview?.projectEffort}
-                employeeDistribution={overview?.employeeDistribution}
-                categoryDistribution={overview?.categoryDistribution}
-                stageBottlenecks={overview?.stageBottlenecks}
-                stuckTickets={overview?.stuckTickets}
-                reconciliationAlerts={overview?.reconciliationAlerts}
-                recentBlockers={overview?.recentBlockers}
-                loading={loading}
-                onNavigateTab={(tabId) => setActiveTab(tabId)}
-              />
-            </>
+            <MonitoringOverviewSpotlight
+              totals={overview?.teamTotals}
+              projectEffort={overview?.projectEffort}
+              employeeDistribution={overview?.employeeDistribution}
+              categoryDistribution={overview?.categoryDistribution}
+              stageBottlenecks={overview?.stageBottlenecks}
+              stuckTickets={overview?.stuckTickets}
+              reconciliationAlerts={overview?.reconciliationAlerts}
+              recentBlockers={overview?.recentBlockers}
+              loading={loading}
+              onNavigateTab={(tabId) => setActiveTab(tabId)}
+            />
           )}
 
           {activeTab === 'projects' && (
