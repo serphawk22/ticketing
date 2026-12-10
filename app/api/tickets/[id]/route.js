@@ -343,7 +343,10 @@ export async function PATCH(request, { params }) {
       const prMatch = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)\/?$/i.exec(rawPr);
       if (!prMatch) {
         return NextResponse.json(
-          { error: 'Invalid GitHub Pull Request URL format. Expected: https://github.com/:owner/:repo/pull/:number' },
+          {
+            error: 'Invalid GitHub Pull Request URL format. Expected: https://github.com/:owner/:repo/pull/:number',
+            code: 'INVALID_PR_URL',
+          },
           { status: 400 }
         );
       }
@@ -374,7 +377,10 @@ export async function PATCH(request, { params }) {
       const prMatch = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)\/?$/i.exec(cleanTargetPrUrl);
       if (!prMatch) {
         return NextResponse.json(
-          { error: 'Invalid GitHub Pull Request URL format. Expected: https://github.com/:owner/:repo/pull/:number' },
+          {
+            error: 'Invalid GitHub Pull Request URL format. Expected: https://github.com/:owner/:repo/pull/:number',
+            code: 'INVALID_PR_URL',
+          },
           { status: 400 }
         );
       }
