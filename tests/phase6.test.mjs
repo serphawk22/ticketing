@@ -16,7 +16,7 @@ process.env.SQLITE_DB_PATH = TEST_DB_PATH;
 delete process.env.POSTGRES_URL;
 delete process.env.DATABASE_URL;
 
-const { db } = await import('../lib/db.js');
+const { db, toPostgres } = await import('../lib/db.js');
 const { getAttendanceReconciliation } = await import('../lib/reconciliation.js');
 const {
   getOwnerOverview,
@@ -156,4 +156,30 @@ test('Phase 6: Attendance reconciliation classifications + monitoring RBAC isola
 
   const projSummary = await getProjectSummary(p1Id);
   assert.equal(projSummary.loggedWork.totalMinutes, 750);
+});
+
+test('Phase 6: toPostgres rewrites boolean is_active comparisons for monitoring tables while preserving integer tables', () => {
+  const pmQuery = toPostgres(
+    'SELECT pm.* FROM project_members pm JOIN employees e ON e.id = pm.employee_id WHERE pm.project_id = ? AND pm.is_active = 1 ORDER BY e.name COLLATE NOCASE'
+  );
+  assert.ok(pmQuery.includes('pm.is_active = true'), `Expected pm.is_active = true, got: ${pmQuery}`);
+  assert.ok(pmQuery.includes('LOWER(e.name)'), `Expected LOWER(e.name), got: ${pmQuery}`);
+
+  const unaliasedPm = toPostgres(
+    'UPDATE project_members SET is_active = 0 WHERE project_id = ? AND employee_id = ? AND is_active = 1'
+  );
+  assert.ok(unaliasedPm.includes('SET is_active = false'), `Expected is_active = false, got: ${unaliasedPm}`);
+  assert.ok(unaliasedPm.includes('AND is_active = true'), `Expected is_active = true, got: ${unaliasedPm}`);
+
+  const wcQuery = toPostgres('SELECT code FROM work_categories WHERE code = ? AND is_active = 1');
+  assert.ok(wcQuery.includes('is_active = true'), `Expected is_active = true, got: ${wcQuery}`);
+
+  const wsQuery = toPostgres('SELECT code FROM workflow_stages WHERE is_active = 1 ORDER BY sort_order');
+  assert.ok(wsQuery.includes('is_active = true'), `Expected is_active = true for workflow_stages, got: ${wsQuery}`);
+
+  const essQuery = toPostgres('SELECT id FROM employee_salary_structures WHERE is_active = 1');
+  assert.ok(essQuery.includes('is_active = true'), `Expected is_active = true for employee_salary_structures, got: ${essQuery}`);
+
+  const repoQuery = toPostgres('SELECT * FROM project_repositories pr WHERE pr.project_id = ? AND pr.is_active = 1');
+  assert.ok(repoQuery.includes('pr.is_active = 1'), `Expected pr.is_active = 1 preserved, got: ${repoQuery}`);
 });
