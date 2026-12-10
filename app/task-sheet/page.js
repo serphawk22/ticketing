@@ -38,7 +38,10 @@ export default async function TaskSheetPage({ searchParams }) {
 
   const [projects, workCategories] = await Promise.all([
     getAllProjects(),
-    getWorkCategories({ activeOnly: true }),
+    getWorkCategories({ activeOnly: true }).catch((err) => {
+      console.error('[task-sheet] Failed to load work categories:', err);
+      return [];
+    }),
   ]);
   const projectNames = projects.map((p) => p.name);
 
