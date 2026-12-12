@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AppShell from './AppShell';
 import TicketCard from './TicketCard';
 import TicketDetailModal from './ticket/TicketDetailModal';
+import StatusTransitionModals, { useStatusTransitionModals } from './ticket/StatusTransitionModals';
 import CreateTicketModal from './CreateTicketModal';
 import { mergeArchiveChange } from './archiveChange';
 import useTicketModal from './useTicketModal';
@@ -311,6 +312,7 @@ export default function DevDashboard({
     [toMeBuckets, byMeBuckets]
   );
 
+  const statusModals = useStatusTransitionModals();
   const modal = useTicketModal({ visible: ordered, lookup: tickets });
 
   const applyTicketUpdate = useCallback((next) => {
@@ -332,7 +334,14 @@ export default function DevDashboard({
   }
 
   async function updateStatus(id, status) {
-    await patchTicket(id, { status });
+    const ticket = tickets.find((t) => t.id === id);
+    if (ticket) {
+      await statusModals.requestStatusChange(ticket, status, async (payload) => {
+        await patchTicket(id, payload);
+      });
+    } else {
+      await patchTicket(id, { status });
+    }
   }
 
   async function patchTicket(id, fields) {
@@ -396,6 +405,12 @@ export default function DevDashboard({
 
     const fields = fieldsForSection(sectionId, ticket);
     if (Object.keys(fields).every((k) => ticket[k] === fields[k])) return;
+    if (fields.status && fields.status !== ticket.status) {
+      statusModals.requestStatusChange(ticket, fields.status, async (payload) => {
+        await patchTicket(id, { ...fields, ...payload });
+      });
+      return;
+    }
     patchTicket(id, fields);
   }
 
@@ -782,6 +797,7 @@ export default function DevDashboard({
           onCreate={handleCreate}
         />
       )}
+      <StatusTransitionModals {...statusModals.modalProps} />
     </AppShell>
   );
 }
