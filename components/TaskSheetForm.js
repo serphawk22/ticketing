@@ -6,6 +6,7 @@ import InlineDropdownField from '@/components/InlineDropdownField';
 import TaskSheetGithubActivity from '@/components/TaskSheetGithubActivity';
 import { CheckIcon } from '@/components/ticket/icons';
 import { STATUS_META } from '@/components/meta';
+import StatusTransitionModals, { useStatusTransitionModals } from '@/components/ticket/StatusTransitionModals';
 
 /** The hours the sheet offers, plus Other for the half-days and the long ones. */
 const HOUR_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8'].map((v) => ({
@@ -88,6 +89,7 @@ export default function TaskSheetForm({
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [tasksError, setTasksError] = useState('');
   const [syncTicketStatus, setSyncTicketStatus] = useState(true);
+  const statusModals = useStatusTransitionModals();
 
   const titleTimer = useRef(null);
   const titleRef = useRef(null);
@@ -215,6 +217,11 @@ export default function TaskSheetForm({
       workState: initialWorkState,
       taskStatus: initialStatus,
       blocker: '',
+      pr_url: task.pr_url || '',
+      repository_owner: task.repository_owner || '',
+      repository_name: task.repository_name || '',
+      github_pr_merged: task.github_pr_merged ?? null,
+      github_pr_state: task.github_pr_state || '',
     };
     setSelectedTickets((prev) => [...prev, newTicket]);
     if (!taskTitle.trim()) {
@@ -244,6 +251,23 @@ export default function TaskSheetForm({
         return next;
       });
     }
+  }
+
+  function handleTicketStatusSelect(ticket, updates) {
+    const nextStatusLabel = updates.taskStatus || ticket.taskStatus;
+    const targetDbStatus = nextStatusLabel === 'Closed' ? 'closed' : nextStatusLabel === 'QA Testing' ? 'resolved' : null;
+    if (syncTicketStatus && targetDbStatus && ticket.status !== targetDbStatus) {
+      statusModals.requestStatusChange(ticket, targetDbStatus, async (payload) => {
+        handleUpdateTicket(ticket.id, {
+          ...updates,
+          pr_url: payload.pr_url !== undefined ? (payload.pr_url || '') : ticket.pr_url,
+          qa_reason: payload.qa_reason || undefined,
+          closure_reason: payload.closure_reason || undefined,
+        });
+      });
+      return;
+    }
+    handleUpdateTicket(ticket.id, updates);
   }
 
   function handleRemoveTask(taskId) {
@@ -324,6 +348,11 @@ export default function TaskSheetForm({
                 workState: initialWorkState,
                 taskStatus: initialStatus,
                 blocker: '',
+                pr_url: match.pr_url || '',
+                repository_owner: match.repository_owner || '',
+                repository_name: match.repository_name || '',
+                github_pr_merged: match.github_pr_merged ?? null,
+                github_pr_state: match.github_pr_state || '',
               },
             ];
           });
@@ -717,7 +746,7 @@ export default function TaskSheetForm({
                             type="radio"
                             name={`ticket-state-${t.id}`}
                             checked={t.workState === 'completed'}
-                            onChange={() => handleUpdateTicket(t.id, {
+                            onChange={() => handleTicketStatusSelect(t, {
                               workState: 'completed',
                               taskStatus: (t.taskStatus === 'QA Testing' || t.taskStatus === 'Closed') ? t.taskStatus : 'QA Testing',
                             })}
@@ -729,7 +758,7 @@ export default function TaskSheetForm({
                             id={`ticket-status-completed-${t.id}`}
                             className="ts-task-select"
                             value={t.taskStatus === 'Closed' ? 'Closed' : 'QA Testing'}
-                            onChange={(e) => handleUpdateTicket(t.id, { taskStatus: e.target.value })}
+                            onChange={(e) => handleTicketStatusSelect(t, { taskStatus: e.target.value })}
                             style={{ width: 'auto', minWidth: 125, padding: '4px 10px', fontSize: 13 }}
                             aria-label={`Status for completed ticket #${t.key}`}
                           >
@@ -909,6 +938,7 @@ export default function TaskSheetForm({
         </button>
         <p className="field-hint">One row per day. Your name is taken from your sign-in.</p>
       </div>
+      <StatusTransitionModals {...statusModals.modalProps} />
     </form>
   );
 }

@@ -8,6 +8,7 @@ import Avatar from './Avatar';
 import ProjectTabs from './ProjectTabs';
 import CreateTicketModal from './CreateTicketModal';
 import TicketDetailModal from './ticket/TicketDetailModal';
+import StatusTransitionModals, { useStatusTransitionModals } from './ticket/StatusTransitionModals';
 import ChangeDueDateModal from './ticket/ChangeDueDateModal';
 import { mergeArchiveChange } from './archiveChange';
 import useTicketModal from './useTicketModal';
@@ -209,6 +210,7 @@ export default function CalendarView({
   const isAdmin = currentUser?.role === 'admin';
   const canCreate = isAdmin && !clientRequests;
 
+  const statusModals = useStatusTransitionModals();
   const modal = useTicketModal({ visible: tickets, lookup: tickets });
 
   const patchFields = useCallback(
@@ -246,8 +248,16 @@ export default function CalendarView({
   const clearDueDate = useCallback((id) => setDueDate(id, null), [setDueDate]);
 
   const updateStatus = useCallback(
-    (id, status) => patchFields(id, { status }, 'Updating the status'),
-    [patchFields]
+    (id, status) => {
+      const ticket = tickets.find((t) => t.id === id);
+      if (ticket) {
+        return statusModals.requestStatusChange(ticket, status, (payload) =>
+          patchFields(id, payload, 'Updating the status')
+        );
+      }
+      return patchFields(id, { status }, 'Updating the status');
+    },
+    [tickets, statusModals, patchFields]
   );
 
   const applyTicketUpdate = useCallback((next) => {
@@ -967,6 +977,7 @@ export default function CalendarView({
           }}
         />
       )}
+      <StatusTransitionModals {...statusModals.modalProps} />
     </AppShell>
   );
 }
