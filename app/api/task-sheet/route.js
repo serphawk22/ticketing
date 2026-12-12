@@ -330,7 +330,14 @@ export async function POST(request) {
       const selectedStatusLabel = t.taskStatus || (t.workState === 'completed' ? 'QA Testing' : 'In Progress');
       const targetDbStatus = STATUS_MAP[selectedStatusLabel];
       if (targetDbStatus && exists.status !== targetDbStatus && body.syncTicketStatus !== false) {
-        queuedTransitions.push({ ticketId: tid, from: exists.status, to: targetDbStatus });
+        queuedTransitions.push({
+          ticketId: tid,
+          from: exists.status,
+          to: targetDbStatus,
+          prUrl: typeof t.pr_url === 'string' ? t.pr_url.trim() : '',
+          qaReason: typeof t.qa_reason === 'string' ? t.qa_reason.trim() : '',
+          closureReason: typeof t.closure_reason === 'string' ? t.closure_reason.trim() : '',
+        });
       }
     }
   } else if (body.linkedTicketId) {
@@ -419,11 +426,29 @@ export async function POST(request) {
   // Synchronize ticket status transitions deterministically through the immutable stage engine
   for (const tr of queuedTransitions) {
     try {
+      const extraUpdates = {};
+      if (tr.prUrl) {
+        const prMatch = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)\/?$/i.exec(tr.prUrl);
+        if (prMatch) {
+          extraUpdates.pr_url = tr.prUrl;
+          extraUpdates.github_pr_number = parseInt(prMatch[3], 10);
+        }
+      }
+      const reasonText = tr.to === 'closed' ? tr.closureReason : tr.to === 'resolved' ? tr.qaReason : '';
       await transitionTicketStatus({
         ticketId: tr.ticketId,
         toStatus: tr.to,
         actor: transitionActor,
         source: 'task_sheet',
+        extraUpdates,
+        activity: reasonText
+          ? {
+              field: 'status',
+              from_value: tr.from,
+              to_value: tr.to,
+              details: { reason: reasonText, source: 'task_sheet' },
+            }
+          : null,
       });
       const { notifyTicketStatusChanged } = await import('@/lib/notifications');
       await notifyTicketStatusChanged({

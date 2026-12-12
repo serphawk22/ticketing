@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import TicketCard from './TicketCard';
 import TicketDetailModal from './ticket/TicketDetailModal';
+import StatusTransitionModals, { useStatusTransitionModals } from './ticket/StatusTransitionModals';
 import { mergeArchiveChange } from './archiveChange';
 import useTicketModal from './useTicketModal';
 import CreateTicketModal from './CreateTicketModal';
@@ -164,6 +165,7 @@ export default function Board({
     [projects, projectId]
   );
 
+  const statusModals = useStatusTransitionModals();
   const modal = useTicketModal({ visible, lookup: tickets });
 
   // The modal edits the ticket directly, so the board has to see the result
@@ -179,22 +181,38 @@ export default function Board({
   }
 
   async function updateStatus(id, status) {
-    setError('');
-    const previous = tickets;
-    setTickets((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
+    const ticket = tickets.find((t) => t.id === id);
+    const applyPatch = async (payload) => {
+      setError('');
+      const previous = tickets;
+      setTickets((ts) => ts.map((t) => (t.id === id ? { ...t, ...payload } : t)));
 
-    try {
-      const res = await fetch(`/api/tickets/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, source: 'board' }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Update failed.');
-      setTickets((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
-    } catch (e) {
-      setTickets(previous);
-      setError(e.message);
+      try {
+        const res = await fetch(`/api/tickets/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, source: 'board' }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Update failed.');
+        setTickets((ts) =>
+          ts.map((t) => (t.id === id ? (data.ticket || { ...t, ...payload }) : t))
+        );
+      } catch (e) {
+        setTickets(previous);
+        setError(e.message);
+        throw e;
+      }
+    };
+
+    if (ticket) {
+      try {
+        await statusModals.requestStatusChange(ticket, status, applyPatch);
+      } catch {
+        // Error state already set inside applyPatch / modal
+      }
+    } else {
+      await applyPatch({ status }).catch(() => {});
     }
   }
 
@@ -580,6 +598,7 @@ export default function Board({
           onOpenTicket={openModal}
         />
       )}
+      <StatusTransitionModals {...statusModals.modalProps} />
     </AppShell>
   );
 }

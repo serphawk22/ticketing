@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { PHASE_DEVELOPMENT_SERVER } = require('next/constants');
 
 const projectDir = __dirname;
 
@@ -27,12 +28,14 @@ const isInsideOneDrive =
   normalizedProject === normalizedOneDrive ||
   normalizedProject.startsWith(normalizedOneDrive + path.sep);
 
-let distDir;
-if (isInsideOneDrive) {
+function resolveDistDir(phase) {
+  if (!isInsideOneDrive) return undefined;
+
   // Several local clones may live in OneDrive at once. Give each clone its
   // own output and dependency junction so one app cannot overwrite another
   // app's manifests or resolve its generated bundles against the wrong
-  // node_modules tree.
+  // node_modules tree. Keep `dev` and `build` separate so running `next build`
+  // or integration tests never corrupts an active/subsequent `next dev` cache.
   const projectKey = crypto
     .createHash('sha256')
     .update(normalizedProject)
@@ -44,31 +47,33 @@ if (isInsideOneDrive) {
     `${path.basename(projectDir)}-${projectKey}`
   );
   const modulesLink = path.join(buildRoot, 'node_modules');
+  const subDir = phase === PHASE_DEVELOPMENT_SERVER ? 'dev-build' : 'build';
   try {
     fs.mkdirSync(buildRoot, { recursive: true });
     if (!fs.existsSync(modulesLink)) {
       fs.symlinkSync(path.join(projectDir, 'node_modules'), modulesLink, 'junction');
     }
     if (fs.existsSync(modulesLink)) {
-      distDir = path.relative(projectDir, path.join(buildRoot, 'build'));
+      return path.relative(projectDir, path.join(buildRoot, subDir));
     }
   } catch {
     // Could not prepare the external build directory (e.g. a locked or existing
     // link). Fall back to the default in-project `.next` so the app still runs.
-    distDir = undefined;
   }
+  return undefined;
 }
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  // better-sqlite3 ships a native binding. It must be required by Node at
-  // runtime instead of being bundled, otherwise the driver fails to load on the
-  // server (Vercel) and inside the dev server. pg is pure JavaScript but is
-  // listed for the same reason: it reaches for optional native accelerators and
-  // must stay a real Node require rather than an inlined bundle.
-  serverExternalPackages: ['better-sqlite3', 'pg', '@vercel/functions', 'dictionary-en'],
+/** @type {(phase: string) => import('next').NextConfig} */
+module.exports = (phase) => {
+  const distDir = resolveDistDir(phase);
+  return {
+    // better-sqlite3 ships a native binding. It must be required by Node at
+    // runtime instead of being bundled, otherwise the driver fails to load on the
+    // server (Vercel) and inside the dev server. pg is pure JavaScript but is
+    // listed for the same reason: it reaches for optional native accelerators and
+    // must stay a real Node require rather than an inlined bundle.
+    serverExternalPackages: ['better-sqlite3', 'pg', '@vercel/functions', 'dictionary-en'],
 
-  ...(distDir ? { distDir } : {}),
+    ...(distDir ? { distDir } : {}),
+  };
 };
-
-module.exports = nextConfig;

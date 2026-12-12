@@ -8,6 +8,7 @@ import Avatar from './Avatar';
 import ProjectTabs from './ProjectTabs';
 import CreateTicketModal from './CreateTicketModal';
 import TicketDetailModal from './ticket/TicketDetailModal';
+import StatusTransitionModals, { useStatusTransitionModals } from './ticket/StatusTransitionModals';
 import useTicketModal from './useTicketModal';
 import ConfirmModal from './ConfirmModal';
 import ArchiveDialog from './ArchiveDialog';
@@ -734,11 +735,11 @@ export default function ListView({
   );
 
   async function updateStatus(id, status) {
-    try {
-      await patchTicket(id, { status }, { rollbackTo: tickets });
-    } catch (e) {
-      setError(e.message);
-    }
+    const ticket = tickets.find((t) => t.id === id);
+    if (!ticket) return;
+    await statusModals.requestStatusChange(ticket, status, async (payload) => {
+      await patchTicket(id, payload, { rollbackTo: tickets });
+    });
   }
 
   async function handleReassign(id, employeeId) {
@@ -837,6 +838,7 @@ export default function ListView({
 
   // The chevrons walk the rows actually on screen, which is the page slice when
   // the list is paginated.
+  const statusModals = useStatusTransitionModals();
   const modal = useTicketModal({ visible: pageRows, lookup: tickets });
 
   const applyTicketUpdate = useCallback((next) => {
@@ -1982,6 +1984,7 @@ export default function ListView({
         />
       )}
 
+      <StatusTransitionModals {...statusModals.modalProps} />
       <Toaster toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
     </AppShell>
   );
